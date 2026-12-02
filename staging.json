@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "environment": "staging",
-  "version": 1796153484,
-  "issued": "2026-12-01T19:31:24Z",
-  "expires": "2026-12-04T19:31:24Z",
+  "version": 1796243627,
+  "issued": "2026-12-02T20:33:47Z",
+  "expires": "2026-12-05T20:33:47Z",
   "entries": [],
   "revoked": []
 }
