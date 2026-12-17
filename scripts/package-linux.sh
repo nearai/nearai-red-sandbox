@@ -39,7 +39,11 @@ done
   exit 2
 }
 here="$(cd "$(dirname "$0")/.." && pwd -P)"
-tar --version 2>/dev/null | grep -q "GNU tar" || { echo "GNU tar is required" >&2; exit 1; }
+tar_version="$(tar --version 2>/dev/null || true)"
+case "$tar_version" in
+  *"GNU tar"*) ;;
+  *) echo "GNU tar is required" >&2; exit 1 ;;
+esac
 plugin_files=(index.ts audit.ts package.json branding/tui.tsx branding/footer.ts branding/startup.ts branding/theme/nearai-red.json)
 for f in "${plugin_files[@]}"; do
   [ -f "$here/plugin/$f" ] || { echo "repository file missing: $here/plugin/$f" >&2; exit 1; }
