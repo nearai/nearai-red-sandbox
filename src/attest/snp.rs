@@ -422,6 +422,8 @@ fn verify_signed(spki_der: &[u8], alg: Tlv<'_>, tbs: &[u8], sig: &[u8]) -> Resul
     }
 }
 
+type Extensions<'a> = HashMap<&'a [u8], (bool, &'a [u8])>;
+
 struct Cert<'a> {
     tbs: &'a [u8],
     outer_alg: Tlv<'a>,
@@ -432,7 +434,7 @@ struct Cert<'a> {
     not_before: u64,
     not_after: u64,
     spki: &'a [u8],
-    extensions: HashMap<&'a [u8], (bool, &'a [u8])>,
+    extensions: Extensions<'a>,
 }
 
 impl<'a> Cert<'a> {
@@ -457,7 +459,7 @@ impl<'a> Cert<'a> {
     }
 }
 
-fn parse_extensions<'a>(items: &[Tlv<'a>]) -> Result<HashMap<&'a [u8], (bool, &'a [u8])>, String> {
+fn parse_extensions<'a>(items: &[Tlv<'a>]) -> Result<Extensions<'a>, String> {
     let mut result = HashMap::new();
     for ext in items {
         if ext.tag != 0x30 {
