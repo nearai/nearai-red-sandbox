@@ -10,6 +10,8 @@ pub mod nras;
 pub mod prompt;
 pub mod record;
 pub mod report;
+pub mod snp;
+mod snp_roots;
 
 /// An explicit Cloud refusal, safe for the sponsored launch login path.
 const CREDENTIAL_REFUSED: &str = "attestation report refused the API credential";
@@ -351,6 +353,7 @@ pub struct Attestor {
     pub http: Arc<dyn Http>,
     pub clock: Arc<dyn Clock>,
     pub quotes: Arc<dyn QuoteVerifier>,
+    pub snp: Arc<dyn snp::SnpVerifier>,
     pub gpus: Arc<dyn GpuVerifier>,
     pub base_url: String,
     /// Sent as the bearer on the report fetch when present. Cloud requires
@@ -405,6 +408,7 @@ impl Attestor {
         let clock: Arc<dyn Clock> = Arc::new(SystemClock);
         Ok(Attestor {
             quotes: Arc::new(PcsQuoteVerifier { http: http.clone() }),
+            snp: Arc::new(snp::KdsSnpVerifier::new(http.clone())),
             gpus: Arc::new(NrasGpuVerifier {
                 http: http.clone(),
                 clock: clock.clone(),
@@ -584,10 +588,11 @@ impl Attestor {
         Ok(out)
     }
 
-    /// The checks every entry carries: TDX quote, TCB policy, report_data,
-    /// and compose for `role`. `continued`: the entry's signing key is in
-    /// [`Continuity`]; it counts only once report_data has bound that key.
-    /// Returns the entry's evidence record.
+    /// The checks every entry carries: CPU TEE evidence (TDX quote or AMD
+    /// SEV-SNP report), TCB policy, report_data, and compose for `role`.
+    /// `continued`: the entry's signing key is in [`Continuity`]; it counts
+    /// only once report_data has bound that key. Returns the entry's evidence
+    /// record.
     fn check_quote(
         &self,
         e: &Evidence,
@@ -595,11 +600,35 @@ impl Attestor {
         role: Role,
         continued: bool,
     ) -> Result<serde_json::Map<String, Value>, ModelError> {
-        let quote = hex::decode(&e.intel_quote)
-            .map_err(|_| "TDX quote (intel_quote) is not hex".to_string())?;
+        if let Some(raw_dstack) = e.dstack_attestation.as_deref() {
+            return match snp::decode_dstack_attestation(raw_dstack)? {
+                snp::DstackEvidence::Tdx { quote } => {
+                    self.verify_tdx(&quote, e, nonce, role, continued)
+                }
+                snp::DstackEvidence::SevSnp(snp_ev) => {
+                    self.verify_sev_snp(&snp_ev, e, nonce, role, continued)
+                }
+            };
+        }
+        if !e.intel_quote.is_empty() {
+            let quote = hex::decode(&e.intel_quote)
+                .map_err(|_| "TDX quote (intel_quote) is not hex".to_string())?;
+            return self.verify_tdx(&quote, e, nonce, role, continued);
+        }
+        Err("entry has no CPU TEE evidence (neither dstack_attestation nor intel_quote)".into())
+    }
+
+    fn verify_tdx(
+        &self,
+        quote: &[u8],
+        e: &Evidence,
+        nonce: &[u8; 32],
+        role: Role,
+        continued: bool,
+    ) -> Result<serde_json::Map<String, Value>, ModelError> {
         let claims = self
             .quotes
-            .verify(&quote, self.clock.now_unix())
+            .verify(quote, self.clock.now_unix())
             .map_err(|err| format!("TDX quote: {err}"))?;
         let acceptance = tcb_policy(&claims.tcb_status, self.options.allow_tcb_out_of_date)?;
         report::check_report_data(&claims.report_data, e, nonce)?;
@@ -612,44 +641,93 @@ impl Attestor {
             self.options.compose_policy,
             continued,
         )
-        .map_err(|err| match err {
-            report::ComposeError::NotTrusted {
-                role,
-                hash,
-                message,
-            } => ModelError::NotTrusted {
-                role,
-                hash,
-                app_name: e
-                    .info
-                    .as_ref()
-                    .and_then(|i| i.get("app_name"))
-                    .and_then(Value::as_str)
-                    .map(str::to_string),
-                message,
-            },
-            report::ComposeError::Other(message) => ModelError::Other(message),
-        })?;
+        .map_err(|err| map_compose_err(e, err))?;
         let mut m = serde_json::Map::new();
+        m.insert("tee".into(), "tdx".into());
         m.insert("tcb_status".into(), claims.tcb_status.into());
         m.insert("advisory_ids".into(), claims.advisory_ids.into());
         m.insert(
             "tcb_acceptance".into(),
             serde_json::to_value(acceptance).unwrap_or(Value::Null),
         );
-        m.insert("compose_hash".into(), hex::encode(hash).into());
-        m.insert(
-            "compose_acceptance".into(),
-            compose_acceptance.as_str().into(),
-        );
-        // The feed document that admitted or checked the entry, and how.
-        if let Some(m_) = compose_match {
-            m.insert("compose_match".into(), m_.as_str().into());
-        }
-        if let Some(v) = self.policy.feed_version {
-            m.insert("feed_version".into(), v.into());
-        }
+        insert_compose_fields(&mut m, hash, compose_acceptance, compose_match, self.policy.feed_version);
         Ok(m)
+    }
+
+    fn verify_sev_snp(
+        &self,
+        snp_ev: &snp::DstackSnpEvidence,
+        e: &Evidence,
+        nonce: &[u8; 32],
+        role: Role,
+        continued: bool,
+    ) -> Result<serde_json::Map<String, Value>, ModelError> {
+        let claims = self
+            .snp
+            .verify(snp_ev, self.clock.now_unix())
+            .map_err(|err| format!("SEV-SNP report: {err}"))?;
+        report::check_report_data(&claims.report_data, e, nonce)?;
+        let compose = report::app_compose(e.info.as_ref())?;
+        let (hash, compose_acceptance, compose_match) = report::check_compose_hash(
+            &claims.compose_hash,
+            &compose,
+            &self.policy,
+            role,
+            self.options.compose_policy,
+            continued,
+        )
+        .map_err(|err| map_compose_err(e, err))?;
+        let mut m = serde_json::Map::new();
+        m.insert("tee".into(), "sev-snp".into());
+        m.insert("snp_product".into(), claims.product.into());
+        m.insert("snp_measurement".into(), hex::encode(claims.measurement).into());
+        m.insert(
+            "snp_tcb".into(),
+            serde_json::to_value(&claims.reported_tcb).unwrap_or(Value::Null),
+        );
+        insert_compose_fields(&mut m, hash, compose_acceptance, compose_match, self.policy.feed_version);
+        Ok(m)
+    }
+}
+
+fn map_compose_err(e: &Evidence, err: report::ComposeError) -> ModelError {
+    match err {
+        report::ComposeError::NotTrusted {
+            role,
+            hash,
+            message,
+        } => ModelError::NotTrusted {
+            role,
+            hash,
+            app_name: e
+                .info
+                .as_ref()
+                .and_then(|i| i.get("app_name"))
+                .and_then(Value::as_str)
+                .map(str::to_string),
+            message,
+        },
+        report::ComposeError::Other(message) => ModelError::Other(message),
+    }
+}
+
+fn insert_compose_fields(
+    m: &mut serde_json::Map<String, Value>,
+    hash: [u8; 32],
+    compose_acceptance: report::ComposeAcceptance,
+    compose_match: Option<Match>,
+    feed_version: Option<u64>,
+) {
+    m.insert("compose_hash".into(), hex::encode(hash).into());
+    m.insert(
+        "compose_acceptance".into(),
+        compose_acceptance.as_str().into(),
+    );
+    if let Some(m_) = compose_match {
+        m.insert("compose_match".into(), m_.as_str().into());
+    }
+    if let Some(v) = feed_version {
+        m.insert("feed_version".into(), v.into());
     }
 }
 
@@ -846,6 +924,7 @@ mod tests {
             http: http.clone(),
             clock: Arc::new(FixedClock(1_800_000_000)),
             quotes: Arc::new(FakeQuotes(quotes)),
+            snp: Arc::new(snp::KdsSnpVerifier::new(http.clone())),
             gpus: gpu.clone(),
             base_url: BASE.into(),
             key: (!first.keyless).then(|| DUMMY_KEY.to_string().into()),
@@ -1440,6 +1519,7 @@ mod tests {
                     http: http.clone(),
                     clock: Arc::new(FixedClock(1_800_000_000)),
                     quotes: quotes.clone(),
+                    snp: Arc::new(snp::KdsSnpVerifier::new(http.clone())),
                     gpus: gpu.clone(),
                     base_url: BASE.into(),
                     key: Some(DUMMY_KEY.to_string().into()),
@@ -1808,6 +1888,8 @@ mod tests {
     /// model entries (dstack-nvidia-0.5.11, gpu04 and gpu02). 2026-11-23:
     /// the updated gateway and Qwen on dstack-nvidia-0.5.12 (gpu13).
     /// 2026-11-24: the redeployed gateway.
+    /// 2026-12-17: the updated gateway (dstack-0.5.15) and DeepSeek-V4.1-Flash-1214-abliterated
+    /// on AMD SEV-SNP Turin + NVIDIA Blackwell (deepseek-v41-1214).
     #[test]
     fn the_committed_policy_pins_the_production_composes() {
         let policy = load_policy(POLICY_JSON).unwrap();
@@ -1820,20 +1902,23 @@ mod tests {
             "1787a4af87eaf4bb139b555c3148ea6cffb01442b9fd7db4304e23b24f4db993",
             "e4b83d924284eece9b972d8e18bd88dac4dd529031b00311ef5044eaa60ba8d9",
             "a1c3d2e1455ea32d3434722f8867398a5e85e0dbd441f81e552a81641a09c424",
+            "f8d01d5b5d8ba4b1f594a7bb92a9283f339435fd1da044860febaa9dc4a95e5d",
+            "d82a5c1c19936b19b77d96e650870f7b32b55c4c1571d43d05e748c313eb524c",
         ] {
             assert!(
                 policy.pinned.contains_key(&report::hex32(h).unwrap()),
                 "{h} is not pinned"
             );
         }
-        assert_eq!(policy.pinned.len(), 8);
+        assert_eq!(policy.pinned.len(), 10);
     }
 
     /// The staging compose hashes measured on 2026-11-20 and verified by rts
     /// under mr-config-only: the staging gateway (dstack-0.5.15) and the
     /// same two model entries production serves. 2026-11-23: the updated
     /// staging gateway and the same Qwen envelope as production. 2026-11-24:
-    /// the redeployed staging gateway.
+    /// the redeployed staging gateway. 2026-12-17: the updated staging gateway
+    /// and DeepSeek-V4.1-Flash-1214-abliterated (deepseek-v41-1214).
     #[test]
     fn the_committed_staging_policy_pins_the_staging_composes() {
         let policy = load_policy(POLICY_STAGING_JSON).unwrap();
@@ -1844,13 +1929,15 @@ mod tests {
             "85c10cc2c733cfd49e3e780384abfa53415d3f63c85a19e8350cfb08ce40c5f7",
             "e4b83d924284eece9b972d8e18bd88dac4dd529031b00311ef5044eaa60ba8d9",
             "0cf678004e2d5995cd158d4e07af7e6cd014676f9139619805ada9c727d3b688",
+            "06732b258de7e442d9ed25867a9e00c50bcf55a8f07e3288b957c70debed1553",
+            "d82a5c1c19936b19b77d96e650870f7b32b55c4c1571d43d05e748c313eb524c",
         ] {
             assert!(
                 policy.pinned.contains_key(&report::hex32(h).unwrap()),
                 "{h} is not pinned"
             );
         }
-        assert_eq!(policy.pinned.len(), 6);
+        assert_eq!(policy.pinned.len(), 8);
     }
 
     const STAGING_RECORDED_AT: u64 = 1_795_182_609;
@@ -1948,6 +2035,7 @@ mod tests {
         let clock: Arc<dyn Clock> = Arc::new(FixedClock(now));
         Attestor {
             quotes: Arc::new(PcsQuoteVerifier { http: http.clone() }),
+            snp: Arc::new(snp::KdsSnpVerifier::new(http.clone())),
             gpus: Arc::new(NrasGpuVerifier {
                 http: http.clone(),
                 clock: clock.clone(),
@@ -1956,7 +2044,7 @@ mod tests {
             clock,
             base_url: run["base_url"].as_str().unwrap().into(),
             key,
-            models: vec![crate::config::DEFAULT_MODELS[0].to_string()],
+            models: vec![run["models"][0].as_str().unwrap().to_string()],
             options: AttestOptions::default(),
             policy,
             continuity: Continuity::default(),
@@ -1995,7 +2083,7 @@ mod tests {
                 .contains(&crate::forwarder::pin::spki_sha256(&leaf).unwrap())
         );
         assert_eq!(
-            a.keys[crate::config::DEFAULT_MODELS[0]],
+            a.keys["deepseek-ai/DeepSeek-V4.1-Flash-1017-abliterated"],
             BTreeSet::from([report::hex32(
                 "88fbc43bdd80a7cc51c3f47ac7ec88b37efe2471b4e20a651281fbd81adcee78"
             )
@@ -2030,6 +2118,64 @@ mod tests {
         )
         .unwrap_err();
         assert!(e.contains("GPU attestation"), "{e}");
+    }
+
+    const PRODUCTION_1214_RECORDED_AT: u64 = 1_797_534_215;
+
+    #[test]
+    fn the_recorded_2026_12_17_sev_snp_production_evidence_attests_under_the_default_options() {
+        let run = include_str!("../tests/fixtures/near-prod/live-run-2026-12-17.json");
+        let a = replay(
+            run,
+            PRODUCTION_1214_RECORDED_AT,
+            load_policy(POLICY_JSON).unwrap(),
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            a.fingerprints,
+            BTreeSet::from([
+                report::hex32("0b909d65b88ebe9e49f2cad9fa10151517470e2a8d627162460506f8bc0c09c8")
+                    .unwrap(),
+                report::hex32("4fe372c564555905b8f766fca750f245a783a4e2d979e29c74f9f76abe496fea")
+                    .unwrap(),
+                report::hex32("808f8a510ae9a92062e73cdab55a16dab1ceb1d19e8e2d8f8545bb2b3f041f70")
+                    .unwrap(),
+                report::hex32("8b4220d84c5c9f6d5349f27aa07a3e2832417274af929a6d9f765c97649102a0")
+                    .unwrap(),
+                report::hex32("a6dbc2dc83e0a29df37db1ad23de398a1fd52ff9fd5ba41f411ab08f761f9b7f")
+                    .unwrap(),
+            ])
+        );
+        assert_eq!(
+            a.keys["deepseek-ai/DeepSeek-V4.1-Flash-1214-abliterated"],
+            BTreeSet::from([report::hex32(
+                "256f4805c52a9a3ff73120cd085f8efcf916bcc2d68b203c13efa72d65db6f34"
+            )
+            .unwrap()])
+        );
+        assert_eq!(
+            a.gateway_keys,
+            BTreeSet::from([report::hex32(
+                "40599fb284f43953bb356b09080fd803c960fc10285ad90eca462ca711ad4acb"
+            )
+            .unwrap()])
+        );
+        assert_eq!(a.evidence[0]["base_url"], crate::inference::NEAR_BASE_URL);
+        let entries = a.evidence[0]["entries"].as_array().unwrap();
+        assert_eq!(entries.len(), 5);
+        assert_eq!(entries[0]["tee"], "tdx");
+        assert_eq!(entries[0]["tcb_status"], "UpToDate");
+        assert_eq!(entries[0]["compose_acceptance"], "pinned");
+        for model_entry in &entries[1..] {
+            assert_eq!(model_entry["tee"], "sev-snp");
+            assert_eq!(model_entry["snp_product"], "turin");
+            assert_eq!(model_entry["compose_acceptance"], "pinned");
+            assert_eq!(model_entry["gpu_overall"], true);
+        }
+
+        let err = replay(run, PRODUCTION_1214_RECORDED_AT, Policy::default(), None).unwrap_err();
+        assert!(err.contains("not pinned"), "{err}");
     }
 
     #[test]

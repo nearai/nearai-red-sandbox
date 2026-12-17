@@ -35,6 +35,18 @@
       "role": "gateway",
       "recorded": "2026-11-24",
       "source": "NEAR AI staging cloud-stg-api.near.ai: gateway_attestation, info.app_name dstack-0.5.15 (mr-config-only, verified by rts)"
+    },
+    {
+      "sha256": "06732b258de7e442d9ed25867a9e00c50bcf55a8f07e3288b957c70debed1553",
+      "role": "gateway",
+      "recorded": "2026-12-17",
+      "source": "NEAR AI staging cloud-stg-api.near.ai: gateway_attestation, info.app_name dstack-0.5.15 (mr-config-only, verified by rts)"
+    },
+    {
+      "sha256": "d82a5c1c19936b19b77d96e650870f7b32b55c4c1571d43d05e748c313eb524c",
+      "role": "model",
+      "recorded": "2026-12-17",
+      "source": "NEAR AI staging cloud-stg-api.near.ai: model_attestations[0] for deepseek-ai/DeepSeek-V4.1-Flash-1214-abliterated, info.app_name deepseek-v41-1214 (mr-config-only, verified by rts)"
     }
   ]
 }

@@ -373,8 +373,8 @@ impl Defaults {
 /// may still name it, so launching with it is still refused.
 pub const MODEL_ID_PLACEHOLDER: &str = "PLACEHOLDER-near-private-abliterated";
 /// NEAR AI's abliterated DeepSeek, listed by production `/v1/models` on
-/// 2026-10-29 (owned_by `nearai`).
-pub const DEFAULT_MODELS: &[&str] = &["deepseek-ai/DeepSeek-V4.1-Flash-1017-abliterated"];
+/// 2026-12-17 (owned_by `nearai`).
+pub const DEFAULT_MODELS: &[&str] = &["deepseek-ai/DeepSeek-V4.1-Flash-1214-abliterated"];
 
 const MAX_DISPLAY_CHARS: usize = 64;
 
@@ -385,7 +385,10 @@ const MAX_DISPLAY_CHARS: usize = 64;
 /// text, and a footer separator could fake the attestation segment.
 pub fn model_display_name(id: &str) -> String {
     let raw = match id {
-        "deepseek-ai/DeepSeek-V4.1-Flash-1017-abliterated" => "DeepSeek V4.1 Flash Abliterated",
+        "deepseek-ai/DeepSeek-V4.1-Flash-1214-abliterated"
+        | "deepseek-ai/DeepSeek-V4.1-Flash-1017-abliterated" => {
+            "DeepSeek V4.1 Flash Abliterated"
+        }
         _ => match id.rsplit_once('/') {
             Some((_, last)) if !last.is_empty() => last,
             _ => id,
@@ -730,6 +733,7 @@ mod tests {
 
     #[test]
     fn model_display_names_are_readable_and_never_change_the_id() {
+        assert_eq!(model_display_name("deepseek-ai/DeepSeek-V4.1-Flash-1214-abliterated"), "DeepSeek V4.1 Flash Abliterated");
         assert_eq!(model_display_name("deepseek-ai/DeepSeek-V4.1-Flash-1017-abliterated"), "DeepSeek V4.1 Flash Abliterated");
         assert_eq!(model_display_name("z-ai/glm-5.3-flash"), "glm-5.3-flash");
         assert_eq!(model_display_name("org/team/model-x"), "model-x");
@@ -766,7 +770,7 @@ mod tests {
         let c = parse("{}").unwrap();
         assert_eq!(
             c.provider.models,
-            ["deepseek-ai/DeepSeek-V4.1-Flash-1017-abliterated"]
+            ["deepseek-ai/DeepSeek-V4.1-Flash-1214-abliterated"]
         );
         assert!(require_real_models(&c.provider.models).is_ok());
         for m in DEFAULT_MODELS {

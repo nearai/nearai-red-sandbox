@@ -74,6 +74,7 @@ _LABEL_LINE = re.compile(f"({_WS}*-{_WS}*INSTANCE_LABEL=)[A-Za-z0-9._-]{{1,64}}"
 _COMMENT_LINE = re.compile(f"{_WS}*#", re.ASCII)
 _DIGEST = re.compile(r"@sha256:[0-9a-f]{64}")
 _NAME = re.compile(r"dstack(-nvidia)?-[0-9]+\.[0-9]+\.[0-9]+", re.ASCII)
+_MODEL_SLUG = re.compile(r"(?!dstack(?:$|-))[a-z][a-z0-9._-]{1,63}", re.ASCII)
 _IMAGE_LINE = re.compile(f"{_WS}*(?:-{_WS}*)?image:{_WS}*(.*?){_WS}*", re.ASCII)
 _INTERPOLATED = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*):-([^}]*)\}", re.ASCII)
 _PINNED_REF = re.compile(r"([^@\s$]+)@sha256:[0-9a-f]{64}", re.ASCII)
@@ -276,8 +277,17 @@ def _c1(cand: dict, base: dict, role: str) -> bool:
     return all(k in cand and k in base and (k in loose or _same(cand[k], base[k])) for k in keys)
 
 
-def _c2(cand: dict) -> bool:
-    return isinstance(cand.get("name"), str) and _NAME.fullmatch(cand["name"]) is not None
+def _c2(cand: dict, base: dict, role: str) -> bool:
+    name = cand.get("name")
+    if not isinstance(name, str):
+        return False
+    if _NAME.fullmatch(name) is not None:
+        return True
+    return (
+        role == "model"
+        and _MODEL_SLUG.fullmatch(name) is not None
+        and name == base.get("name")
+    )
 
 
 def _c3(cand_refs: list[ImageRef], base_refs: list[ImageRef]) -> bool:
@@ -312,7 +322,7 @@ def _failures(cand: dict, base: dict, role: str, cand_file: str, base_file: str)
     out = []
     if not _c1(cand, base, role):
         out.append("C1")
-    if not _c2(cand):
+    if not _c2(cand, base, role):
         out.append("C2")
     if not _c3(cand_refs, base_refs):
         out.append("C3")
@@ -449,7 +459,7 @@ def load_baselines(root: Path, environment: str, role: str) -> list[str]:
         if obj is None:
             raise ValueError(f"{p}: not an app_compose object")
         refs = image_refs(obj["docker_compose_file"])
-        failed = [rule for rule, ok in (("C2", _c2(obj)), ("C3", _c3(refs, refs))) if not ok]
+        failed = [rule for rule, ok in (("C2", _c2(obj, obj, role)), ("C3", _c3(refs, refs))) if not ok]
         if failed:
             raise ValueError(f"{p}: the baseline itself fails {', '.join(failed)}")
         out.append(text)

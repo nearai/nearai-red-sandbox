@@ -304,7 +304,7 @@ def launch(args: argparse.Namespace) -> int:
     prompt = prompt[:PROMPT_MAX]
     provider = cfg.get("provider") or {}
     base_url = provider.get("baseURL") or os.environ.get("RTS_LINUX_PROVIDER_URL") or "http://127.0.0.1:8001/v1"
-    model = provider.get("model") or os.environ.get("RTS_LINUX_MODEL") or "deepseek-ai/DeepSeek-V4.1-Flash-1017-abliterated"
+    model = provider.get("model") or os.environ.get("RTS_LINUX_MODEL") or "deepseek-ai/DeepSeek-V4.1-Flash-1214-abliterated"
     api_key_env = provider.get("apiKeyEnv") or "NEARAI_API_KEY"
     api_key = provider.get("apiKey") or os.environ.get(api_key_env) or ""
     limit = float((cfg.get("limits") or {}).get("sessionHours", 1))
