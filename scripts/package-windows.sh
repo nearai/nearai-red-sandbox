@@ -35,7 +35,11 @@ plugin="$here/plugin"
 [ -f "$plugin/index.ts" ] || { echo "no plugin at $plugin" >&2; exit 1; }
 # GNU tar: --format=ustar, --sort and --mtime are what make the archive plain
 # and reproducible (bsdtar, System32's tar.exe, writes pax headers).
-tar --version 2>/dev/null | grep -q "GNU tar" || { echo "GNU tar is required" >&2; exit 1; }
+tar_version="$(tar --version 2>/dev/null || true)"
+case "$tar_version" in
+  *"GNU tar"*) ;;
+  *) echo "GNU tar is required" >&2; exit 1 ;;
+esac
 
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
