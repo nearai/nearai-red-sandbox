@@ -16,7 +16,7 @@ adds to `network.allow`, and `--no-network` clears it.
 {
   "inputsDir": "./inputs",
   "provider": {
-    "models": ["deepseek-ai/DeepSeek-V4.1-Flash-1017-abliterated"]
+    "models": ["deepseek-ai/DeepSeek-V4.1-Flash-1214-abliterated"]
   },
   "limits": {
     "cpus": 4,

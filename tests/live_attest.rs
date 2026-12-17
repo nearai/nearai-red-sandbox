@@ -41,6 +41,7 @@ use ironwire_proxy::embed::HostSecret;
 use rts::attest::http::{BlockingHttp, Clock, Http, HttpResponse, SystemClock};
 use rts::attest::nras::NrasGpuVerifier;
 use rts::attest::record::AttestationRecord;
+use rts::attest::snp::KdsSnpVerifier;
 use rts::attest::tdx::PcsQuoteVerifier;
 use rts::attest::{
     AttestOptions, Attested, Attestor, ComposePolicy, Policy, feed, load_policy, policy_json,
@@ -170,11 +171,14 @@ fn attest_live() -> (Result<Attested, String>, Vec<[u8; 32]>, Arc<Recording>) {
     let seen = nonces.clone();
     let key = std::env::var("RTS_LIVE_NEAR_API_KEY")
         .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
         .map(HostSecret::from);
     let attestor = Attestor {
         http: http.clone(),
         clock: clock.clone(),
         quotes: Arc::new(PcsQuoteVerifier { http: http.clone() }),
+        snp: Arc::new(KdsSnpVerifier::new(http.clone())),
         gpus: Arc::new(NrasGpuVerifier {
             http: http.clone(),
             clock,

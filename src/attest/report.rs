@@ -15,7 +15,10 @@ pub struct ReportResponse {
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct Evidence {
+    #[serde(default)]
     pub intel_quote: String,
+    #[serde(default)]
+    pub dstack_attestation: Option<String>,
     pub signing_address: String,
     pub signing_algo: String,
     pub tls_cert_fingerprint: Option<String>,
@@ -171,33 +174,26 @@ impl std::fmt::Display for ComposeError {
     }
 }
 
-/// mr_config_id[0] == 0x01 and [1..33] == sha256(app_compose), then the
-/// policy in the spec's order: refused if the feed revokes the exact hash
-/// (whatever the mode, continuity or user trust); `Pinned` if pinned for
-/// `role`; `Endorsed` if the feed endorses it for `role` by exact hash, then
-/// by its `instance-label-v1` hash; `UserTrusted` if the user trusts the
-/// exact hash for `role`; then `--compose-policy`, and under Pinned key
-/// continuity: the entry's quote-bound signing key was already attested this
-/// session. Otherwise `ComposeError::NotTrusted`. Returns the hash, why it
-/// was accepted, and the endorsement's match.
-pub fn check_compose(
-    mr_config_id: &[u8; 48],
+/// Verifies `sha256(app_compose) == *committed`, then applies the policy in
+/// the spec's order: refused if the feed revokes the exact hash (whatever the
+/// mode, continuity or user trust); `Pinned` if pinned for `role`; `Endorsed`
+/// if the feed endorses it for `role` by exact hash, then by its
+/// `instance-label-v1` hash; `UserTrusted` if the user trusts the exact hash
+/// for `role`; then `--compose-policy`, and under Pinned key continuity: the
+/// entry's quote-bound signing key was already attested this session.
+/// Otherwise `ComposeError::NotTrusted`.
+pub fn check_compose_hash(
+    committed: &[u8; 32],
     app_compose: &str,
     policy: &Policy,
     role: Role,
     mode: ComposePolicy,
     continued: bool,
 ) -> Result<([u8; 32], ComposeAcceptance, Option<Match>), ComposeError> {
-    if mr_config_id[0] != 0x01 {
-        return Err(ComposeError::Other(format!(
-            "mr_config_id starts with {:02x}, not 01 (compose hash)",
-            mr_config_id[0]
-        )));
-    }
     let hash: [u8; 32] = Sha256::digest(app_compose.as_bytes()).into();
-    if mr_config_id[1..33] != hash {
+    if hash != *committed {
         return Err(ComposeError::Other(
-            "mr_config_id does not match sha256(app_compose)".into(),
+            "verified compose_hash does not match sha256(app_compose)".into(),
         ));
     }
     if policy.revoked.contains(&hash) {
@@ -253,6 +249,31 @@ pub fn check_compose(
     Ok((hash, acceptance, None))
 }
 
+/// mr_config_id[0] == 0x01 and [1..33] == sha256(app_compose), then applies
+/// [`check_compose_hash`].
+pub fn check_compose(
+    mr_config_id: &[u8; 48],
+    app_compose: &str,
+    policy: &Policy,
+    role: Role,
+    mode: ComposePolicy,
+    continued: bool,
+) -> Result<([u8; 32], ComposeAcceptance, Option<Match>), ComposeError> {
+    if mr_config_id[0] != 0x01 {
+        return Err(ComposeError::Other(format!(
+            "mr_config_id starts with {:02x}, not 01 (compose hash)",
+            mr_config_id[0]
+        )));
+    }
+    let committed: [u8; 32] = mr_config_id[1..33].try_into().unwrap();
+    if Sha256::digest(app_compose.as_bytes()).as_slice() != committed {
+        return Err(ComposeError::Other(
+            "mr_config_id does not match sha256(app_compose)".into(),
+        ));
+    }
+    check_compose_hash(&committed, app_compose, policy, role, mode, continued)
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -270,6 +291,7 @@ pub(crate) mod tests {
     pub fn evidence(addr: &str, algo: &str, fp: Option<&str>) -> Evidence {
         Evidence {
             intel_quote: String::new(),
+            dstack_attestation: None,
             signing_address: addr.into(),
             signing_algo: algo.into(),
             tls_cert_fingerprint: fp.map(str::to_string),

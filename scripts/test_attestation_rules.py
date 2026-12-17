@@ -479,3 +479,33 @@ def test_cli_holds_with_exit_3(tmp_path):
     out = json.loads(r.stdout)
     assert out["passed"] is False and out["failures"] == ["C1"]
     assert out["closest"] == rules.compose_sha256(raw(GW))
+
+
+def test_c2_accepts_reviewed_model_slug_and_holds_name_changes_and_dstack_evil():
+    base_path = BASELINES / "production" / "model" / "d82a5c1c19936b19b77d96e650870f7b32b55c4c1571d43d05e748c313eb524c.json"
+    base_raw = base_path.read_text()
+    v_same = rules.evaluate(base_raw, "model", [base_raw])
+    assert (v_same.passed, v_same.match, v_same.failures) == (True, "exact", [])
+
+    # Changing a model slug name holds on C2.
+    renamed = json.loads(base_raw)
+    renamed["name"] = "deepseek-v41-9999"
+    v_renamed = rules.evaluate(json.dumps(renamed), "model", [base_raw])
+    assert (v_renamed.passed, v_renamed.failures) == (False, ["C2"])
+
+    # dstack-evil is still refused for both roles and in load_baselines.
+    evil = json.loads(base_raw)
+    evil["name"] = "dstack-evil"
+    v_evil_model = rules.evaluate(json.dumps(evil), "model", [base_raw])
+    assert (v_evil_model.passed, v_evil_model.failures) == (False, ["C2"])
+
+    gw_evil = json.loads(raw(GW))
+    gw_evil["name"] = "dstack-evil"
+    v_evil_gw = rules.evaluate(json.dumps(gw_evil), "gateway", [raw(GW)])
+    assert (v_evil_gw.passed, v_evil_gw.failures) == (False, ["C2"])
+
+    # Gateway never accepts a non-dstack slug even if both baseline and candidate use it.
+    gw_slug = json.loads(raw(GW))
+    gw_slug["name"] = "cloud-api-1214"
+    v_slug_gw = rules.evaluate(json.dumps(gw_slug), "gateway", [json.dumps(gw_slug)])
+    assert (v_slug_gw.passed, v_slug_gw.failures) == (False, ["C2"])

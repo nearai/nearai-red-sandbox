@@ -1972,17 +1972,17 @@ mod tests {
     fn the_embedded_provider_and_its_models_get_display_names_but_keep_their_ids() {
         let embedded = ProviderConfig {
             id: "nearai-red-embedded".into(),
-            models: vec!["deepseek-ai/DeepSeek-V4.1-Flash-1017-abliterated".into(), "z-ai/glm-5.3-flash".into()],
+            models: vec!["deepseek-ai/DeepSeek-V4.1-Flash-1214-abliterated".into(), "z-ai/glm-5.3-flash".into()],
             ..provider()
         };
         let c = opencode_config(Path::new("/p"), &json!({}), &embedded, true);
         let p = &c["provider"]["nearai-red-embedded"];
         assert_eq!(p["name"], "NEAR AI Red");
-        let deepseek = &p["models"]["deepseek-ai/DeepSeek-V4.1-Flash-1017-abliterated"];
+        let deepseek = &p["models"]["deepseek-ai/DeepSeek-V4.1-Flash-1214-abliterated"];
         assert_eq!(deepseek["name"], "DeepSeek V4.1 Flash Abliterated");
-        assert_eq!(deepseek["headers"]["x-ironwire-route"], "nearai:deepseek-ai/DeepSeek-V4.1-Flash-1017-abliterated");
+        assert_eq!(deepseek["headers"]["x-ironwire-route"], "nearai:deepseek-ai/DeepSeek-V4.1-Flash-1214-abliterated");
         assert_eq!(p["models"]["z-ai/glm-5.3-flash"]["name"], "glm-5.3-flash");
-        assert_eq!(c["model"], "nearai-red-embedded/deepseek-ai/DeepSeek-V4.1-Flash-1017-abliterated");
+        assert_eq!(c["model"], "nearai-red-embedded/deepseek-ai/DeepSeek-V4.1-Flash-1214-abliterated");
         assert_eq!(c["enabled_providers"], json!(["nearai-red-embedded"]));
         // The name follows embedded inference, not the ID: a config that
         // somehow carried the embedded ID to an external endpoint is not NEAR AI Red.
