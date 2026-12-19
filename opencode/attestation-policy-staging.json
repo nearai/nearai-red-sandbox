@@ -47,6 +47,24 @@
       "role": "model",
       "recorded": "2026-12-17",
       "source": "NEAR AI staging cloud-stg-api.near.ai: model_attestations[0] for deepseek-ai/DeepSeek-V4.1-Flash-1214-abliterated, info.app_name deepseek-v41-1214 (mr-config-only, verified by rts)"
+    },
+    {
+      "sha256": "c3b15e059392d0c2eb461d673930310d706a4974a414922a8ab8569d54187c0b",
+      "role": "gateway",
+      "recorded": "2026-12-18",
+      "source": "NEAR AI staging cloud-stg-api.near.ai: gateway_attestation, info.app_name dstack-0.5.15 (mr-config-only, verified by rts)"
+    },
+    {
+      "sha256": "ae58532f90da82a0ca72ed0acab8bcafa5c40b5172cc853eebed542f6919f311",
+      "role": "model",
+      "recorded": "2026-12-18",
+      "source": "NEAR AI staging cloud-stg-api.near.ai: model_attestations[0] for deepseek-ai/DeepSeek-V4.1-Flash-1214-abliterated, info.app_name deepseek-v41-1214 (mr-config-only, verified by rts)"
+    },
+    {
+      "sha256": "90327caab3bd915219f9ae75ce9cba1b1bafd229298f616ffc36f048726184f2",
+      "role": "model",
+      "recorded": "2026-12-18",
+      "source": "NEAR AI staging cloud-stg-api.near.ai: model_attestations[0] for moonshotai/kimi-k3.1-pro-abliterated, info.app_name kimi (mr-config-only, verified by rts)"
     }
   ]
 }
