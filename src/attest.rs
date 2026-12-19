@@ -1890,6 +1890,8 @@ mod tests {
     /// 2026-11-24: the redeployed gateway.
     /// 2026-12-17: the updated gateway (dstack-0.5.15) and DeepSeek-V4.1-Flash-1214-abliterated
     /// on AMD SEV-SNP Turin + NVIDIA Blackwell (deepseek-v41-1214).
+    /// 2026-12-18: updated DeepSeek-V4.1-Flash-1214-abliterated compose and Kimi
+    /// (moonshotai/kimi-k3.1-pro-abliterated, moonshotai/kimi-k3.1-pro).
     #[test]
     fn the_committed_policy_pins_the_production_composes() {
         let policy = load_policy(POLICY_JSON).unwrap();
@@ -1904,13 +1906,15 @@ mod tests {
             "a1c3d2e1455ea32d3434722f8867398a5e85e0dbd441f81e552a81641a09c424",
             "f8d01d5b5d8ba4b1f594a7bb92a9283f339435fd1da044860febaa9dc4a95e5d",
             "d82a5c1c19936b19b77d96e650870f7b32b55c4c1571d43d05e748c313eb524c",
+            "ae58532f90da82a0ca72ed0acab8bcafa5c40b5172cc853eebed542f6919f311",
+            "90327caab3bd915219f9ae75ce9cba1b1bafd229298f616ffc36f048726184f2",
         ] {
             assert!(
                 policy.pinned.contains_key(&report::hex32(h).unwrap()),
                 "{h} is not pinned"
             );
         }
-        assert_eq!(policy.pinned.len(), 10);
+        assert_eq!(policy.pinned.len(), 12);
     }
 
     /// The staging compose hashes measured on 2026-11-20 and verified by rts
@@ -1918,7 +1922,8 @@ mod tests {
     /// same two model entries production serves. 2026-11-23: the updated
     /// staging gateway and the same Qwen envelope as production. 2026-11-24:
     /// the redeployed staging gateway. 2026-12-17: the updated staging gateway
-    /// and DeepSeek-V4.1-Flash-1214-abliterated (deepseek-v41-1214).
+    /// and DeepSeek-V4.1-Flash-1214-abliterated (deepseek-v41-1214). 2026-12-18:
+    /// the updated staging gateway, DeepSeek-V4.1-Flash-1214-abliterated, and Kimi.
     #[test]
     fn the_committed_staging_policy_pins_the_staging_composes() {
         let policy = load_policy(POLICY_STAGING_JSON).unwrap();
@@ -1931,13 +1936,16 @@ mod tests {
             "0cf678004e2d5995cd158d4e07af7e6cd014676f9139619805ada9c727d3b688",
             "06732b258de7e442d9ed25867a9e00c50bcf55a8f07e3288b957c70debed1553",
             "d82a5c1c19936b19b77d96e650870f7b32b55c4c1571d43d05e748c313eb524c",
+            "c3b15e059392d0c2eb461d673930310d706a4974a414922a8ab8569d54187c0b",
+            "ae58532f90da82a0ca72ed0acab8bcafa5c40b5172cc853eebed542f6919f311",
+            "90327caab3bd915219f9ae75ce9cba1b1bafd229298f616ffc36f048726184f2",
         ] {
             assert!(
                 policy.pinned.contains_key(&report::hex32(h).unwrap()),
                 "{h} is not pinned"
             );
         }
-        assert_eq!(policy.pinned.len(), 8);
+        assert_eq!(policy.pinned.len(), 11);
     }
 
     const STAGING_RECORDED_AT: u64 = 1_795_182_609;
@@ -2030,7 +2038,19 @@ mod tests {
                 },
             );
         }
-        let nonce = report::hex32(run["nonces"][0].as_str().unwrap()).unwrap();
+        let nonces: Vec<[u8; 32]> = run["nonces"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|n| report::hex32(n.as_str().unwrap()).unwrap())
+            .collect();
+        let next_nonce = std::sync::atomic::AtomicUsize::new(0);
+        let models: Vec<String> = run["models"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| m.as_str().unwrap().to_string())
+            .collect();
         let http: Arc<dyn Http> = http;
         let clock: Arc<dyn Clock> = Arc::new(FixedClock(now));
         Attestor {
@@ -2044,11 +2064,14 @@ mod tests {
             clock,
             base_url: run["base_url"].as_str().unwrap().into(),
             key,
-            models: vec![run["models"][0].as_str().unwrap().to_string()],
+            models,
             options: AttestOptions::default(),
             policy,
             continuity: Continuity::default(),
-            nonce: Arc::new(move || nonce),
+            nonce: Arc::new(move || {
+                let idx = next_nonce.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                nonces[idx]
+            }),
         }
         .attest()
     }
@@ -2176,6 +2199,57 @@ mod tests {
 
         let err = replay(run, PRODUCTION_1214_RECORDED_AT, Policy::default(), None).unwrap_err();
         assert!(err.contains("not pinned"), "{err}");
+    }
+
+    const PRODUCTION_KIMI_RECORDED_AT: u64 = 1_797_645_508;
+
+    #[test]
+    fn the_recorded_2026_12_18_multi_model_sev_snp_production_evidence_attests_under_the_default_options() {
+        let run = include_str!("../tests/fixtures/near-prod/live-run-2026-12-18.json");
+        let a = replay(
+            run,
+            PRODUCTION_KIMI_RECORDED_AT,
+            load_policy(POLICY_JSON).unwrap(),
+            None,
+        )
+        .unwrap();
+        let deepseek_key = report::hex32(
+            "256f4805c52a9a3ff73120cd085f8efcf916bcc2d68b203c13efa72d65db6f34",
+        )
+        .unwrap();
+        let kimi_abliterated_key = report::hex32(
+            "df6859e8c533fa83cd4314969d57fc7cf69d6d6096253b829892319e8850c2a3",
+        )
+        .unwrap();
+        let kimi_key = report::hex32(
+            "3a379444d1c0da92543264cb8c7e01e4c9d0ba3edfd1b5c8e3c6ec91be2c737b",
+        )
+        .unwrap();
+        assert_eq!(
+            a.keys["deepseek-ai/DeepSeek-V4.1-Flash-1214-abliterated"],
+            BTreeSet::from([deepseek_key])
+        );
+        assert_eq!(
+            a.keys["moonshotai/kimi-k3.1-pro-abliterated"],
+            BTreeSet::from([kimi_abliterated_key])
+        );
+        assert_eq!(
+            a.keys["moonshotai/kimi-k3.1-pro"],
+            BTreeSet::from([kimi_key])
+        );
+        assert_ne!(kimi_abliterated_key, kimi_key);
+        assert_eq!(a.evidence.len(), 3);
+        for ev in &a.evidence {
+            let entries = ev["entries"].as_array().unwrap();
+            assert_eq!(entries[0]["tee"], "tdx");
+            assert_eq!(entries[0]["compose_acceptance"], "pinned");
+            for model_entry in &entries[1..] {
+                assert_eq!(model_entry["tee"], "sev-snp");
+                assert_eq!(model_entry["snp_product"], "turin");
+                assert_eq!(model_entry["compose_acceptance"], "pinned");
+                assert_eq!(model_entry["gpu_overall"], true);
+            }
+        }
     }
 
     #[test]

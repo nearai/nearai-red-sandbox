@@ -509,3 +509,16 @@ def test_c2_accepts_reviewed_model_slug_and_holds_name_changes_and_dstack_evil()
     gw_slug["name"] = "cloud-api-1214"
     v_slug_gw = rules.evaluate(json.dumps(gw_slug), "gateway", [json.dumps(gw_slug)])
     assert (v_slug_gw.passed, v_slug_gw.failures) == (False, ["C2"])
+
+
+def test_c2_accepts_kimi_baseline_and_holds_name_changes():
+    base_path = BASELINES / "production" / "model" / "90327caab3bd915219f9ae75ce9cba1b1bafd229298f616ffc36f048726184f2.json"
+    base_raw = base_path.read_text()
+    assert json.loads(base_raw)["name"] == "kimi"
+    v_same = rules.evaluate(base_raw, "model", [base_raw])
+    assert (v_same.passed, v_same.match, v_same.failures) == (True, "exact", [])
+
+    renamed = json.loads(base_raw)
+    renamed["name"] = "kimi-k3-other"
+    v_renamed = rules.evaluate(json.dumps(renamed), "model", [base_raw])
+    assert (v_renamed.passed, v_renamed.failures) == (False, ["C2"])

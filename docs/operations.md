@@ -16,7 +16,11 @@ adds to `network.allow`, and `--no-network` clears it.
 {
   "inputsDir": "./inputs",
   "provider": {
-    "models": ["deepseek-ai/DeepSeek-V4.1-Flash-1214-abliterated"]
+    "models": [
+      "deepseek-ai/DeepSeek-V4.1-Flash-1214-abliterated",
+      "moonshotai/kimi-k3.1-pro-abliterated",
+      "moonshotai/kimi-k3.1-pro"
+    ]
   },
   "limits": {
     "cpus": 4,
@@ -33,7 +37,7 @@ adds to `network.allow`, and `--no-network` clears it.
 |---|---|---|
 | `canaries` | `[]` | Managed synthetic markers: `{ "id": "review-key", "placement": "guest" }` or `"host"`. See [canaries](canaries.md). |
 | `inputsDir` | none | A host directory copied into the guest at `/in` before the session starts. |
-| `provider.models` | DeepSeek V4.1 Flash Abliterated | NEAR AI models the session may use. Each one's attestation is verified at launch. |
+| `provider.models` | DeepSeek V4.1 Flash Abliterated (initial active), Kimi K3.1 Pro Abliterated, Kimi K3.1 Pro | NEAR AI models the session may use. Each one's attestation is verified at launch. |
 | `provider.id`, `provider.baseURL`, `provider.apiKeyEnv` | NEAR AI through IronWire | An external OpenAI-compatible provider instead of NEAR AI. It is unattested, so launching needs `--allow-unattested-provider`. |
 | `network.allow` | none | The guest's egress allowlist; see [Network access](#network-access). |
 | `limits.cpus` | `2` | vCPUs for the VM. `--cpus` overrides it. |
