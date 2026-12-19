@@ -1,9 +1,18 @@
 {
   "schema": 1,
   "environment": "production",
-  "version": 1797658169,
-  "issued": "2026-12-19T05:29:29Z",
-  "expires": "2026-12-22T05:29:29Z",
-  "entries": [],
+  "version": 1797665355,
+  "issued": "2026-12-19T07:29:15Z",
+  "expires": "2026-12-22T07:29:15Z",
+  "entries": [
+    {
+      "role": "gateway",
+      "match": "exact",
+      "sha256": "38f2b5bb0a6d02b3639073dd833913122dc43fc30afcb874c23ad60db7c895c1",
+      "app_name": "dstack-0.5.15",
+      "first_seen": "2026-12-19T07:29:15Z",
+      "endorsed_by": "rules:gateway-v1"
+    }
+  ],
   "revoked": []
 }
