@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "environment": "production",
-  "version": 1797931800,
-  "issued": "2026-12-22T09:30:00Z",
-  "expires": "2026-12-25T09:30:00Z",
+  "version": 1798018212,
+  "issued": "2026-12-23T09:30:12Z",
+  "expires": "2026-12-26T09:30:12Z",
   "entries": [
     {
       "role": "gateway",
