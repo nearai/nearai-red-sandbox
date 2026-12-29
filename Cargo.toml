@@ -23,8 +23,8 @@ path = "src/bin/rts-egress.rs"
 base64 = "0.23.1"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.154", features = ["raw_value"] }
-# TDX quote verification. Vendored unchanged from the crates.io tarball
-# dcap-qvl-0.7.0.crate, sha256
+# TDX quote verification. Only the Vite demo's manifest and lockfile
+# differ from the crates.io tarball dcap-qvl-0.7.0.crate, sha256
 # b992c9511adf7135ae7c63c023c9303a3615c0f38d7b39514dcc262f91c6adda;
 # approved by Zaki 2026-10-28 for exactly these features. Never `report`,
 # never default features, never `danger-allow-tcb-override`.
