@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "environment": "staging",
-  "version": 1798533102,
-  "issued": "2026-12-29T08:31:42Z",
-  "expires": "2027-01-01T08:31:42Z",
+  "version": 1798572473,
+  "issued": "2026-12-29T19:27:53Z",
+  "expires": "2027-01-01T19:27:53Z",
   "entries": [
     {
       "role": "gateway",
@@ -83,6 +83,14 @@
       "sha256": "73f225ec35728fef809ec5ea111188808a20a2774cee95d347dbf756b414091d",
       "app_name": "dstack-0.5.15",
       "first_seen": "2026-12-29T08:31:42Z",
+      "endorsed_by": "rules:gateway-v1"
+    },
+    {
+      "role": "gateway",
+      "match": "exact",
+      "sha256": "07900f284c4638acc59c10c20bde977a8cc60c278af5e61cfa39fcbada1db906",
+      "app_name": "dstack-0.5.15",
+      "first_seen": "2026-12-29T19:27:53Z",
       "endorsed_by": "rules:gateway-v1"
     }
   ],
